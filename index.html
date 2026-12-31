@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Totalizadores Riles</title>
+<meta name="claude:search" content="Registro de lecturas de totalizadores de agua T1 y T2 por turno, cada dos horas. Calcula consumo, total del turno y suma, guarda historial y exporta a CSV para Excel.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* una columna: formulario tipo planilla, luego historial */
+:root{--bg:#fff;--card:#fff;--fg:#000;--mute:#26343a;--line:#5d6b70;--acc:#00554f;--on:#fff;--bad:#a30000;color-scheme:light}
+body{background:var(--bg);color:var(--fg);font:500 17px system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding-block:16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:24px 0 8px}
+.mute{color:var(--mute);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:12px}
+label{display:block;font-size:14px;font-weight:700;color:var(--mute);min-width:0}
+input,select{width:100%;box-sizing:border-box;font:inherit;font-weight:600;padding:10px;margin-top:3px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+table{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums;text-align:center}
+td,th{border:1px solid var(--line);padding:5px;overflow-wrap:anywhere}td input{text-align:center;margin:0;padding:10px 2px}
+th{font-weight:700;font-size:15px;background:#e8eeef}td{font-weight:700}
+button{font:inherit;font-weight:600;padding:12px;border-radius:8px;border:1px solid var(--acc);background:var(--acc);color:var(--on);width:100%;margin-top:10px}
+button.sec{background:transparent;color:var(--acc)}
+button.del{width:auto;padding:4px 10px;font-size:13px;background:transparent;color:var(--bad);border-color:var(--bad)}
+#msg{min-height:1.4em;margin-top:8px;font-weight:600}.bad{color:var(--bad)}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+
+body{background:#eaf1f4}
+header{background:#063d4a;color:#fff;border-radius:16px;padding:18px 16px;border-bottom:6px solid #19b5c6}
+header h1{font-size:26px}header .mute{color:#fff}
+.card{border:1px solid #b9cbd1;border-radius:16px;box-shadow:0 3px 10px #063d4a1f;padding:14px}
+h2{font-size:19px;margin-top:26px;border-left:6px solid #19b5c6;padding-left:10px}
+input,select{background:#fff;border:2px solid #7d949c;border-radius:10px}
+input:focus,select:focus,button:focus-visible{outline:3px solid #19b5c6;outline-offset:1px}
+th:nth-child(2),th:nth-child(3){background:#063d4a;color:#fff}
+tr:first-child th:first-child{background:#fff}
+#k1,#k2{font-size:19px}#t1,#t2{font-size:19px;background:#eaf6f8}
+#suma{background:#ffe9a8;font-size:30px;padding:8px}
+button{border-radius:12px;min-height:50px}button.del{min-height:36px}
+button.sec{background:#fff;border-width:2px}
+#img{max-width:100%;height:auto}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tiles div{background:#fff;border:1px solid #b9cbd1;border-top:5px solid #063d4a;border-radius:12px;padding:10px 4px;text-align:center;min-width:0;font-size:14px;font-weight:700}
+.tiles b{display:block;font-size:24px;overflow-wrap:anywhere}
+</style>
+<style>body{margin:0}</style>
+</head>
+<body>
+<main>
+<header><h1>💧 Totalizadores Riles</h1>
+<div class="mute" id="estado">Conectando…</div></header>
+<form class="card" id="f">
+<div class="g">
+<label>Encargado<input id="nombre" required autocomplete="name"></label>
+<label>Turno<select id="turno"><option>día</option><option>tarde</option><option>noche</option></select></label>
+<label>Fecha<input type="date" id="fecha" required></label>
+<label>Hora<select id="hora"></select></label>
+</div>
+<table style="margin-top:12px">
+<tr><th></th><th>T1</th><th>T2</th></tr>
+<tr><th>C/anterior</th><td><input id="a1" inputmode="numeric" required aria-label="T1 anterior"></td><td><input id="a2" inputmode="numeric" required aria-label="T2 anterior"></td></tr>
+<tr><th>C/actual</th><td><input id="c1" inputmode="numeric" required aria-label="T1 actual"></td><td><input id="c2" inputmode="numeric" required aria-label="T2 actual"></td></tr>
+<tr><th>Consumo</th><td id="k1">–</td><td id="k2">–</td></tr>
+<tr><th>Total</th><td id="t1">–</td><td id="t2">–</td></tr>
+<tr><th>T1+T2</th><td colspan="2" id="suma"><b>–</b></td></tr>
+</table>
+<button id="guardar" disabled>Guardar lectura</button>
+<div id="msg" role="status"></div>
+</form>
+<h2>Consumo del turno</h2>
+<div class="tiles"><div>T1<b id="s1">0</b></div><div>T2<b id="s2">0</b></div><div>T1+T2<b id="s3">0</b></div></div>
+<div class="mute" id="cuantas" style="margin-top:6px"></div>
+<h2>Historial</h2>
+<div id="hist"></div>
+<button class="sec" id="jpg" type="button">Exportar imagen JPG</button>
+<div id="vista" hidden><p class="mute">Si no se descargó, mantén presionada la imagen para guardarla.</p><img id="img" alt="Planilla de la lectura"></div>
+<button class="sec" id="copiar" type="button">Copiar resumen del turno</button>
+<button class="sec" id="csv" type="button" hidden>Descargar CSV (Excel)</button>
+</main>
+<script>
+const $=i=>document.getElementById(i), KEY="lecturas";
+let data=[],col=null,dl=null,pend=null,cargado=false;
+const p=n=>String(n).padStart(2,"0");
+for(let h=0;h<24;h+=2)$("hora").add(new Option(`${p(h)}:00 a ${p((h+2)%24)}:00`,p(h)));
+const now=new Date();
+$("fecha").value=`${now.getFullYear()}-${p(now.getMonth()+1)}-${p(now.getDate())}`;
+$("hora").value=p(Math.floor(now.getHours()/2)*2);
+$("turno").value=now.getHours()<8?"noche":now.getHours()<16?"día":"tarde";
+try{$("nombre").value=localStorage.getItem("nombre")||""}catch(e){}
+const num=i=>{const v=$(i).value.replace(/[.,\s]/g,"");return /^\d+$/.test(v)?Number(v):null};
+const key=()=>$("fecha").value+"_"+$("hora").value;
+const cons=(r,n)=>r["c"+n]-r["a"+n];
+const mitad=(r,n)=>cons(r,n)/2;
+const fecha=f=>f.split("-").reverse().join("/");
+function msg(t,bad){$("msg").textContent=t;$("msg").className=bad?"bad":""}
+function resumen(){
+ const l=data.filter(x=>x.fecha===$("fecha").value&&x.turno===$("turno").value);
+ const a=l.reduce((s,x)=>s+cons(x,1),0),b=l.reduce((s,x)=>s+cons(x,2),0);
+ $("s1").textContent=a.toLocaleString("es-CL");$("s2").textContent=b.toLocaleString("es-CL");$("s3").textContent=(a+b).toLocaleString("es-CL");
+ $("cuantas").textContent=`${l.length} lectura(s) guardada(s) en ${fecha($("fecha").value)}, turno ${$("turno").value}`;
+}
+function calc(){
+ resumen();
+ const r={id:key(),fecha:$("fecha").value,turno:$("turno").value};
+ for(const f of["a1","a2","c1","c2"])r[f]=num(f);
+ let s=0,ok=true;
+ for(const n of[1,2]){
+  const has=r["a"+n]!==null&&r["c"+n]!==null;ok=ok&&has;
+  $("k"+n).textContent=has?cons(r,n):"–";$("t"+n).textContent=has?mitad(r,n):"–";
+  $("k"+n).className=has&&cons(r,n)<0?"bad":"";
+  if(has)s+=mitad(r,n);
+ }
+ $("suma").firstChild.textContent=ok?s:"–";
+}
+function anterior(){
+ const ya=data.find(x=>x.id===key()), prev=data.filter(x=>x.id<key()).pop();
+ for(const n of[1,2]){
+  $("a"+n).value=ya?ya["a"+n]:prev?prev["c"+n]:"";
+  $("c"+n).value=ya?ya["c"+n]:"";
+ }
+ pend=null;msg(ya?"Esta hora ya tiene registro de "+ya.nombre+". Si guardas, lo reemplazas.":"");calc();
+}
+function render(){
+ const h=$("hist");h.textContent="";
+ if(!data.length){h.className="mute";h.textContent=cargado?"Aún no hay lecturas. La primera que guardes aparecerá aquí.":"Cargando…";return}
+ h.className="";
+ [...data].reverse().slice(0,60).forEach(r=>{
+  const d=document.createElement("div");d.className="card";
+  const top=document.createElement("div");top.className="row";
+  const t=document.createElement("b");t.textContent=`${fecha(r.fecha)} · ${r.id.slice(-2)}:00 · ${r.turno}`;
+  const b=document.createElement("button");b.className="del";b.type="button";b.textContent="Borrar";
+  b.onclick=async()=>{if(b.textContent==="Borrar"){b.textContent="Confirmar";return}
+   try{if(col)await col.doc(r.id).delete();else{data=data.filter(x=>x.id!==r.id);local();render();anterior()}}catch(e){msg("No se pudo borrar. Revisa tu permiso o conexión.",1)}};
+  top.append(t,b);
+  const a=document.createElement("div");a.textContent=`T1 ${r.c1} (+${cons(r,1)}) · T2 ${r.c2} (+${cons(r,2)})`;
+  const q=document.createElement("div");q.className="mute";q.textContent=r.nombre;
+  d.append(top,a,q);h.append(d);
+ });
+}
+function local(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}}
+function set(list){const primero=!cargado;cargado=true;data=list.sort((a,b)=>a.id<b.id?-1:1);$("guardar").disabled=false;render();if(primero&&!$("c1").value&&!$("c2").value)anterior();else calc()}
+["fecha","hora"].forEach(i=>$(i).onchange=anterior);
+["turno","a1","a2","c1","c2"].forEach(i=>$(i).oninput=()=>{pend=null;calc()});
+$("f").onsubmit=async e=>{
+ e.preventDefault();
+ const r={fecha:$("fecha").value,turno:$("turno").value,nombre:$("nombre").value.trim(),guardado:new Date().toISOString()};
+ for(const f of["a1","a2","c1","c2"]){r[f]=num(f);if(r[f]===null)return msg("Las lecturas deben ser números enteros.",1)}
+ const id=key(), baja=r.c1<r.a1||r.c2<r.a2, existe=data.some(x=>x.id===id);
+ if((baja||existe)&&pend!==id){pend=id;return msg((baja?"La lectura actual es menor que la anterior. ":"Ya existe un registro a esta hora. ")+"Toca Guardar otra vez para confirmar.",1)}
+ try{localStorage.setItem("nombre",r.nombre)}catch(e){}
+ $("guardar").disabled=true;
+ try{
+  if(col)await col.doc(id).set(r);else{data=data.filter(x=>x.id!==id);data.push({id,...r});set(data);local()}
+  pend=null;msg("Lectura guardada ✓");
+ }catch(e){msg("No se guardó. Puede que no tengas permiso para editar o no haya señal.",1)}
+ $("guardar").disabled=false;
+};
+$("copiar").onclick=async()=>{
+ const l=data.filter(x=>x.fecha===$("fecha").value&&x.turno===$("turno").value);
+ if(!l.length)return msg("No hay lecturas guardadas en ese turno.",1);
+ const u=l[l.length-1];
+ const txt=`Riles ${fecha(u.fecha)}, turno ${u.turno}\n`+l.map(r=>`${r.id.slice(-2)}:00 T1 ${r.c1} (+${cons(r,1)}), T2 ${r.c2} (+${cons(r,2)}), ${r.nombre}`).join("\n")+`\nÚltima hora registrada: Total T1 ${mitad(u,1)}, T2 ${mitad(u,2)}, T1+T2 ${mitad(u,1)+mitad(u,2)}`;
+ try{await navigator.clipboard.writeText(txt);msg("Resumen copiado ✓")}catch(e){msg(txt)}
+};
+$("csv").onclick=async()=>{
+ const q=s=>'"'+String(s).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
+ const rows=[["Fecha","Hora","Turno","Encargado","T1 anterior","T1 actual","T1 consumo","T2 anterior","T2 actual","T2 consumo","T1 total","T2 total","T1+T2"]].concat(data.map(r=>[fecha(r.fecha),r.id.slice(-2)+":00",r.turno,q(r.nombre),r.a1,r.c1,cons(r,1),r.a2,r.c2,cons(r,2),mitad(r,1),mitad(r,2),mitad(r,1)+mitad(r,2)].map(v=>typeof v==="number"?String(v).replace(".",","):v)));
+ try{await dl.save({filename:"totalizadores.csv",data:"\ufeff"+rows.map(r=>r.join(";")).join("\r\n")})}catch(e){msg("No se descargó el archivo.",1)}
+};
+$("jpg").onclick=async()=>{
+ let x={id:key(),fecha:$("fecha").value,turno:$("turno").value,nombre:$("nombre").value.trim(),a1:num("a1"),a2:num("a2"),c1:num("c1"),c2:num("c2")};
+ if(!x.nombre||[x.a1,x.a2,x.c1,x.c2].includes(null))x=data.find(d=>d.id===key())||data[data.length-1];
+ if(!x)return msg("Completa la lectura antes de exportar.",1);
+ const c=document.createElement("canvas"),g=c.getContext("2d"),H=90,h=+x.id.slice(-2);
+ c.width=1080;c.height=H*9+80;
+ g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);
+ g.strokeStyle="#000";g.fillStyle="#000";g.lineWidth=3;g.textAlign="center";g.textBaseline="middle";
+ const n=v=>v.toLocaleString("es-CL");
+ const filas=[[x.nombre],["Turno:",x.turno],[fecha(x.fecha),"T1","T2"],["C/anterior",n(x.a1),n(x.a2)],["C/actual",n(x.c1),n(x.c2)],["Consumo",n(cons(x,1)),n(cons(x,2))],["Total",n(mitad(x,1)),n(mitad(x,2))],["T1+T2",n(mitad(x,1)+mitad(x,2))],["Hora",`${p(h)}:00 a ${p((h+2)%24)}:00`]];
+ g.fillStyle="#063d4a";g.fillRect(30,40,1020,H);g.fillStyle="#ffe9a8";g.fillRect(370,40+7*H,680,H);g.fillStyle="#000";
+ filas.forEach((f,i)=>{
+  g.fillStyle=i===0?"#fff":"#000";
+  const w=f.length===1?[1020]:f.length===2?[340,680]:[340,340,340];let px=30;
+  f.forEach((t,j)=>{g.strokeRect(px,40+i*H,w[j],H);g.font=`${i===0||j===0||i===7?"bold ":""}46px sans-serif`;g.fillText(t,px+w[j]/2,40+i*H+H/2,w[j]-20);px+=w[j]});
+ });
+ $("img").src=c.toDataURL("image/jpeg",.95);$("vista").hidden=false;
+ if(dl){try{const blob=await new Promise(o=>c.toBlob(o,"image/jpeg",.95));await dl.save({filename:`riles_${x.id}.jpg`,data:blob})}catch(e){msg("Guarda la imagen manteniéndola presionada.")}}
+ $("vista").scrollIntoView();
+};
+function modoLocal(){col=null;$("estado").textContent="Modo local: los datos quedan solo en este teléfono.";let l=[];try{l=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}set(l)}
+render();
+(async()=>{
+ if(!window.claude)return modoLocal();
+ claude.use("downloads").then(d=>{dl=d;$("csv").hidden=!d});
+ const db=await claude.use("db");
+ if(!db)return modoLocal();
+ col=db.collection(KEY);
+ const slow=setTimeout(()=>{if(!cargado)$("estado").textContent="La conexión está lenta…"},10000);
+ col.onSnapshot(s=>{clearTimeout(slow);$("estado").textContent="Datos compartidos en tiempo real";set(s.docs.map(d=>({...d.data(),id:d.id})))},()=>{$("estado").textContent="No se pudieron cargar los datos. Vuelve a abrir la página."});
+})();
+</script>
+</body>
+</html>
